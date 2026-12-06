@@ -1,51 +1,145 @@
 ---
+import { getImage } from "astro:assets";
 import Device from "./Device.astro";
+import profile from "../../assets/profile.jpg";
+import { getTermData } from "../../lib/term-data";
+
+// The console of the rack. The screen is server-rendered, so it reads fine without JavaScript;
+// with it, the prompt takes commands (src/lib/terminal.ts) and the keys on the right type them.
 const P = `wiktor@rack-01`;
+const KEYS = ["help", "projects", "cv", "stack", "blog", "contact"];
+
+const pic = await getImage({ src: profile, width: 400, widths: [200, 400, 600], format: "webp" });
+const sizes = "(max-width: 640px) 92px, 200px";
+// "<" is escaped so that nothing in the content can close the script element.
+const json = JSON.stringify(await getTermData()).replace(/</g, "\\u003c");
 ---
 
 <Device id="whoami" labelledby="whoami-h" class="kvm">
-  <div class="screen">
-    <div>
-      <span class="u">{P}</span>
-      <span class="m">:~$</span> whoami
+  <div class="screen" data-term>
+    <div class="tty" data-tty>
+      <div class="boot" data-boot>
+        <div class="ln p1">
+          <span data-prompt>
+            <span class="u">{P}</span>
+            <span class="m">:~$</span>
+          </span>{" "}
+          whoami
+        </div>
+        <figure class="pic" data-pic>
+          <span class="frame">
+            <img
+              src={pic.src}
+              srcset={pic.srcSet.attribute}
+              sizes={sizes}
+              width="400"
+              height="500"
+              alt="Portrait of Wiktor Kowalski"
+              fetchpriority="high"
+            />
+            <!-- Same file again, tinted: the two layers cross-fade. -->
+            <img
+              class="mono"
+              src={pic.src}
+              srcset={pic.srcSet.attribute}
+              sizes={sizes}
+              width="400"
+              height="500"
+              alt=""
+              aria-hidden="true"
+            />
+          </span>
+          <figcaption>
+            <span class="file">profile.jpg</span>
+            <button type="button" class="osd" data-pic-toggle aria-pressed="false" hidden>
+              <i class="dot" aria-hidden="true"></i>color
+            </button>
+          </figcaption>
+        </figure>
+        <h1 id="whoami-h">Wiktor Kowalski</h1>
+        <div class="ln p2">
+          <span class="u">{P}</span>
+          <span class="m">:~$</span> cat role
+        </div>
+        <p class="role" data-role>
+          Software engineer · .NET &amp; Node.js · AWS
+        </p>
+        <div class="ln p3">
+          <span class="u">{P}</span>
+          <span class="m">:~$</span> cat about.md
+        </div>
+        <div class="about" data-about>
+          <slot />
+        </div>
+      </div>
+      <div class="out" data-out role="log" aria-label="Console output"></div>
+      <div class="ln" data-idle>
+        <span class="u">{P}</span>
+        <span class="m">:~$</span>
+        <span class="cursor" aria-hidden="true"></span>
+      </div>
+      <form class="cmd" data-form hidden>
+        <label for="kvm-in">
+          <span class="u">{P}</span>
+          <span class="m">:~$</span>
+        </label>
+        <span class="cursor" aria-hidden="true"></span>
+        <input
+          id="kvm-in"
+          data-in
+          type="text"
+          placeholder="type help"
+          aria-label="Console command. Type help for the list."
+          autocomplete="off"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="go"
+        />
+      </form>
     </div>
-    <h1 id="whoami-h">Wiktor Kowalski</h1>
-    <div>
-      <span class="u">{P}</span>
-      <span class="m">:~$</span> cat role
-    </div>
-    <p>Software engineer · .NET &amp; Node.js · AWS</p>
-    <div>
-      <span class="u">{P}</span>
-      <span class="m">:~$</span> cat about.md
-    </div>
-    <div class="about">
-      <slot />
-    </div>
-    <div>
-      <span class="u">{P}</span>
-      <span class="m">:~$</span> <span class="cursor" aria-hidden="true"></span>
-    </div>
+    <script type="application/json" data-term-data set:html={json} />
   </div>
-  <div class="side" aria-hidden="true">
+  <div class="side">
     <span class="tag-dev">KVM-01 · CONSOLE</span>
-    <span class="keys">
-      <span class="on">1</span>
-      <span>2</span>
-      <span>3</span>
-      <span>4</span>
-    </span>
-    <span class="ind row">
+    <div class="keys" data-keys role="group" aria-label="Console shortcuts" hidden>
+      {KEYS.map((k) => (
+        <button type="button" class="key" data-key={k}>
+          {k}
+        </button>
+      ))}
+    </div>
+    <span class="ind row" aria-hidden="true">
       <span>
         <i class="dot"></i>PWR
       </span>
       <span>
-        <i class="dot amber"></i>ACT
+        <i class="dot amber act"></i>ACT
       </span>
     </span>
-    <span class="grill"></span>
+    <span class="grill" aria-hidden="true"></span>
   </div>
 </Device>
+
+<!-- Phosphor green for the photo: luminance mapped onto the screen's own dark-to-light ramp. -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="kvm-phosphor" color-interpolation-filters="sRGB">
+    <feColorMatrix
+      type="matrix"
+      values="0.127 0.426 0.043 0 0.024
+              0.178 0.599 0.060 0 0.063
+              0.145 0.487 0.049 0 0.039
+              0 0 0 1 0"
+    ></feColorMatrix>
+  </filter>
+</svg>
+
+<script>
+  import { mountTerminal } from "../../lib/terminal";
+
+  const kvm = document.querySelector<HTMLElement>("#whoami");
+  if (kvm) mountTerminal(kvm);
+</script>
 
 <style>
   :global(.body.kvm) {
@@ -53,18 +147,56 @@ const P = `wiktor@rack-01`;
     flex-wrap: wrap;
     gap: 16px;
   }
+  .defs {
+    position: absolute;
+  }
   .screen {
+    container-type: inline-size;
     flex: 999 1 460px;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
     background: #06100a;
     border: 4px solid #0d0f11;
     border-radius: 6px;
     box-shadow:
       inset 0 0 30px rgba(0, 0, 0, 0.9),
       0 1px 0 rgba(255, 255, 255, 0.06);
-    padding: 18px 20px;
     font: 14px/1.7 var(--mono);
     color: #b8f0cc;
+    transition: box-shadow 0.2s;
+  }
+  /* The prompt has no outline of its own: the whole screen lights up instead. */
+  .screen:focus-within {
+    box-shadow:
+      inset 0 0 30px rgba(0, 0, 0, 0.9),
+      0 0 0 1px #2c8f5a,
+      0 0 24px rgba(61, 220, 132, 0.14);
+  }
+  .tty {
+    --above: 0px;
+    --below: 0px;
+    position: relative;
+    flex: 1 1 auto;
+    padding: 18px 20px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #1d4a31 transparent;
+    /* Set by the script once the screen scrolls: lines that continue past an edge fade out. */
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--above),
+      #000 calc(100% - var(--below)),
+      transparent
+    );
+  }
+  /* Shorter at the top, where the command that was just run sits right under the edge. */
+  .tty:global(.above) {
+    --above: 14px;
+  }
+  .tty:global(.below) {
+    --below: 28px;
   }
   .u {
     color: var(--led);
@@ -72,10 +204,42 @@ const P = `wiktor@rack-01`;
   .m {
     color: var(--muted);
   }
+
+  /* What the screen shows on load: three commands and the photo beside them. */
+  .boot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: repeat(6, auto) 1fr;
+    grid-template-areas:
+      "p1    pic"
+      "h1    pic"
+      "p2    pic"
+      "role  pic"
+      "p3    pic"
+      "about pic"
+      ".     pic";
+    column-gap: 24px;
+  }
+  .p1 {
+    grid-area: p1;
+  }
+  .p2 {
+    grid-area: p2;
+  }
+  .p3 {
+    grid-area: p3;
+  }
   h1 {
+    grid-area: h1;
     margin: 2px 0 10px;
     font: 700 30px/1.2 var(--mono);
     color: #effff4;
+  }
+  .role {
+    grid-area: role;
+  }
+  .about {
+    grid-area: about;
   }
   p,
   .about :global(p) {
@@ -85,6 +249,92 @@ const P = `wiktor@rack-01`;
   .about :global(a) {
     color: #b8f0cc;
   }
+
+  .pic {
+    grid-area: pic;
+    align-self: start;
+    width: clamp(150px, 27cqi, 200px);
+    margin: 4px 0 10px;
+  }
+  .frame {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: #06100a;
+    border: 1px solid #1d4a31;
+    border-radius: 2px;
+  }
+  .frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .mono {
+    filter: url(#kvm-phosphor);
+    transition: opacity 0.35s ease;
+  }
+  /* Scanlines stay on in both modes, it is still the same tube. */
+  .frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(180deg, transparent 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
+    pointer-events: none;
+  }
+  .pic.color .mono {
+    opacity: 0;
+  }
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .osd {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    margin-left: auto;
+    padding: 0 2px;
+    background: none;
+    border: 0;
+    font: 700 10px/1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .osd[hidden] {
+    display: none;
+  }
+  .osd .dot {
+    --c: var(--led-off);
+    box-shadow: none;
+  }
+  .pic.color .osd {
+    color: #b8f0cc;
+  }
+  .pic.color .osd .dot {
+    --c: var(--led);
+    box-shadow: 0 0 5px var(--led);
+  }
+  :global(html.js) .frame {
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    :global(html.js) .pic:hover .mono {
+      opacity: 0;
+    }
+  }
+
   .cursor {
     display: inline-block;
     width: 9px;
@@ -92,32 +342,77 @@ const P = `wiktor@rack-01`;
     background: #b8f0cc;
     vertical-align: -3px;
   }
+  .cmd {
+    display: flex;
+    gap: 1ch;
+  }
+  .cmd[hidden] {
+    display: none;
+  }
+  .cmd label {
+    flex: none;
+  }
+  /* The block cursor waits on an idle prompt; once it has focus the real caret takes over. */
+  .cmd .cursor {
+    flex: none;
+    align-self: center;
+  }
+  .cmd:focus-within .cursor,
+  .cmd:has(input:not(:placeholder-shown)) .cursor {
+    display: none;
+  }
+  .cmd input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    outline: 0;
+    font: inherit;
+    color: #effff4;
+    caret-color: #b8f0cc;
+    caret-shape: block;
+  }
+  .cmd input::placeholder {
+    color: #6fa585;
+    opacity: 1;
+  }
+
+  /* Top-aligned, so the keys stay put while the screen next to them grows. */
   .side {
     flex: 1 1 180px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     gap: 14px;
   }
   .keys {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
-  .keys span {
-    width: 30px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .keys[hidden] {
+    display: none;
+  }
+  .key {
+    min-height: 36px;
+    padding: 0 4px;
     background: linear-gradient(180deg, #3a4047, #23272c);
     border: 1px solid #0a0c0e;
-    border-radius: 2px;
-    font: 11px/1 var(--mono);
-    color: var(--muted);
-  }
-  .keys .on {
+    border-radius: 3px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 2px 0 #0a0c0e;
+    font: 600 12px/1 var(--mono);
     color: var(--text);
-    box-shadow: 0 0 0 1px var(--led);
+    cursor: pointer;
+  }
+  .key:hover {
+    background: linear-gradient(180deg, #474e56, #2b3036);
+    color: var(--ink);
+  }
+  .key:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
   .ind.row {
     flex-direction: row;
@@ -128,15 +423,193 @@ const P = `wiktor@rack-01`;
     width: 7px;
     height: 7px;
   }
+  /* ACT goes dark for a moment while the console works. */
+  :global(.busy) .act {
+    --c: var(--led-off);
+    box-shadow: none;
+  }
   .grill {
     height: 40px;
+    margin-top: auto;
     border-radius: 2px;
     background-image: repeating-linear-gradient(90deg, #0b0d0f 0 3px, transparent 3px 7px);
     opacity: 0.9;
   }
-  @media (max-width: 640px) {
+
+  /* Narrow screen: the photo shrinks to an avatar next to the name. */
+  @container (max-width: 520px) {
+    .boot {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: none;
+      grid-template-areas:
+        "p1    p1"
+        "pic   h1"
+        "p2    p2"
+        "role  role"
+        "p3    p3"
+        "about about";
+      column-gap: 14px;
+    }
+    .pic {
+      width: 92px;
+      margin: 6px 0 10px;
+    }
+    .file {
+      display: none;
+    }
+    .osd {
+      margin: 0 auto;
+    }
     h1 {
+      align-self: center;
+      margin: 0;
       font-size: 24px;
+    }
+  }
+  @media (max-width: 640px) {
+    .keys {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .key {
+      min-height: 44px;
+    }
+  }
+  /* iOS zooms the page when a focused input is under 16px, so it is 16px scaled back to 14. */
+  @media (pointer: coarse) {
+    .cmd input {
+      font-size: 16px;
+      line-height: 1.4875;
+      transform: scale(0.875);
+      transform-origin: 0 50%;
+    }
+  }
+</style>
+
+<!-- Console output is built in the browser, so these cannot be scoped. -->
+<style is:global>
+  .kvm .t-ln,
+  .kvm .t-o {
+    overflow-wrap: anywhere;
+  }
+  .kvm .t-o {
+    margin-bottom: 10px;
+    white-space: pre-wrap;
+  }
+  .kvm .t-o p {
+    margin: 0;
+    max-width: 60ch;
+  }
+  .kvm .t-o a,
+  .kvm .t-run {
+    color: #effff4;
+    text-underline-offset: 3px;
+  }
+  .kvm .t-run {
+    padding: 0;
+    background: none;
+    border: 0;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline dotted #6fa585;
+    cursor: pointer;
+  }
+  .kvm .t-run:hover,
+  .kvm .t-o a:hover {
+    color: var(--led);
+  }
+  .kvm .t-grid {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    gap: 0 2ch;
+    white-space: normal;
+  }
+  /* Rows of clickable commands: a hair taller, so every target is at least 24px high. */
+  .kvm .t-grid,
+  .kvm .t-row {
+    line-height: 24.5px;
+  }
+  .kvm .t-3 {
+    grid-template-columns: max-content max-content minmax(0, 1fr);
+  }
+  /* On a narrow screen long labels get their own line, with the value indented below. */
+  @container (max-width: 520px) {
+    .kvm .t-stack {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .kvm .t-stack > :nth-child(even) {
+      padding-left: 2ch;
+      margin-bottom: 6px;
+    }
+    .kvm .t-3 {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .kvm .t-3 > :nth-child(3n) {
+      grid-column: 2;
+      margin-bottom: 6px;
+    }
+  }
+  .kvm .t-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2ch;
+    white-space: normal;
+  }
+  .kvm .t-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    white-space: normal;
+  }
+  .kvm .t-card .pic {
+    width: 92px;
+    margin: 0;
+  }
+  .kvm .t-card .file {
+    display: none;
+  }
+  .kvm .t-name,
+  .kvm .t-h {
+    font-weight: 700;
+    color: #effff4;
+  }
+  .kvm .t-name {
+    font-size: 18px;
+  }
+  .kvm .t-gap {
+    margin-top: 6px;
+  }
+  .kvm .t-dim,
+  .kvm .t-hint,
+  .kvm .t-note {
+    color: var(--muted);
+  }
+  .kvm .t-note {
+    display: block;
+  }
+  .kvm .t-hint {
+    margin-top: 6px;
+    white-space: normal;
+  }
+  .kvm .t-led {
+    color: var(--led);
+  }
+  .kvm .t-amber,
+  .kvm .t-err {
+    color: var(--amber);
+  }
+  .kvm .t-o mark {
+    background: var(--amber);
+    color: #0c0e10;
+  }
+  /* Fingers need taller rows than a mouse does. */
+  @media (pointer: coarse) {
+    .kvm .t-grid > *,
+    .kvm .t-row > * {
+      padding-block: 5px;
+    }
+    .kvm .t-stack > :nth-child(even) {
+      padding-top: 0;
     }
   }
 </style>

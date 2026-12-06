@@ -1,0 +1,182 @@
+<!doctype html>
+<!--
+  Source of public/og.png, the picture shown when wiktorkowalski.pl is shared.
+  Not part of the site build. To refresh it after changing the photo or the text, open this file
+  in a browser at 1200×630 and save a screenshot as public/og.png (npm install first: the fonts
+  come from node_modules).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>og.png</title>
+    <style>
+      @font-face {
+        font-family: "IBM Plex Sans";
+        font-weight: 400;
+        src: url("../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Sans";
+        font-weight: 600;
+        src: url("../node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2");
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        font-weight: 400;
+        src: url("../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2");
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        font-weight: 600;
+        src: url("../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2");
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 1200px;
+        height: 630px;
+        padding: 40px;
+        background: #0c0e10;
+        font-family: "IBM Plex Sans", sans-serif;
+        color: #e4e7ea;
+      }
+      .panel {
+        position: relative;
+        height: 100%;
+        display: flex;
+        align-items: stretch;
+        gap: 56px;
+        padding: 60px 64px 56px 82px;
+        background: linear-gradient(180deg, #262b30, #1b1f23 40%, #121518);
+        border: 2px solid #33393f;
+        border-radius: 4px;
+      }
+      .screw {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #6b737b, #2a2f34 70%);
+        box-shadow: 0 0 0 2px #0007;
+      }
+      .text {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .tag {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font:
+          400 26px/1 "JetBrains Mono",
+          monospace;
+        letter-spacing: 0.12em;
+        color: #a3abb3;
+      }
+      .led {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #3ddc84;
+        box-shadow: 0 0 10px #3ddc84;
+      }
+      .led.amber {
+        margin-right: 4px;
+        background: #f5a623;
+        box-shadow: 0 0 10px #f5a623;
+      }
+      h1 {
+        margin-top: auto;
+        font-size: 82px;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+        color: #f1f3f5;
+      }
+      .role {
+        margin-top: 18px;
+        font-size: 33px;
+        line-height: 1.35;
+        color: #c3c9cf;
+      }
+      .url {
+        margin-top: auto;
+        font:
+          600 28px/1 "JetBrains Mono",
+          monospace;
+        color: #7fe3ad;
+      }
+      .screen {
+        align-self: center;
+        width: 330px;
+        padding: 14px;
+        background: #06100a;
+        border: 6px solid #0d0f11;
+        border-radius: 8px;
+        box-shadow:
+          inset 0 0 40px #000,
+          0 1px 0 #ffffff12;
+        font:
+          400 17px/1 "JetBrains Mono",
+          monospace;
+        color: #b8f0cc;
+      }
+      .screen b {
+        font-weight: 400;
+        color: #3ddc84;
+      }
+      .frame {
+        position: relative;
+        margin-top: 12px;
+        aspect-ratio: 4 / 5;
+        overflow: hidden;
+        border: 1px solid #1d4a31;
+      }
+      .frame img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        filter: url(#phosphor);
+      }
+      .frame::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.22) 3px 4px);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <filter id="phosphor" color-interpolation-filters="sRGB">
+        <feColorMatrix
+          type="matrix"
+          values="0.127 0.426 0.043 0 0.024
+                  0.178 0.599 0.060 0 0.063
+                  0.145 0.487 0.049 0 0.039
+                  0 0 0 1 0"
+        />
+      </filter>
+    </svg>
+    <div class="panel">
+      <span class="screw" style="top: 26px; left: 26px"></span>
+      <span class="screw" style="top: 26px; right: 26px"></span>
+      <span class="screw" style="bottom: 26px; left: 26px"></span>
+      <span class="screw" style="bottom: 26px; right: 26px"></span>
+      <div class="text">
+        <div class="tag"><span class="led"></span><span class="led amber"></span>RACK-01 · 42U · ONLINE</div>
+        <h1>Wiktor Kowalski</h1>
+        <p class="role">Software engineer.<br />.NET, Node.js and AWS.</p>
+        <div class="url">wiktorkowalski.pl</div>
+      </div>
+      <div class="screen">
+        <b>wiktor@rack-01</b>:~$ whoami
+        <div class="frame"><img src="../src/assets/profile.jpg" alt="" /></div>
+      </div>
+    </div>
+  </body>
+</html>

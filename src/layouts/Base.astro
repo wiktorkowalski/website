@@ -16,6 +16,8 @@ interface Props {
 const { title, description = SITE.description } = Astro.props;
 const fullTitle = title ? `${title} | ${SITE.title}` : SITE.title;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+// Rendered from scripts/og.html.
+const image = new URL("/og.png", Astro.site);
 ---
 
 <!doctype html>
@@ -32,7 +34,19 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={title ?? SITE.title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content={`${SITE.author}, software engineer: a rack panel with a portrait on the console screen.`}
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0c0e10" />
+    <!-- Lets CSS tell "interactive" from "no JavaScript" before the first paint. -->
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
   </head>
   <body>
     <a class="skip" href="#main">
@@ -40,12 +54,12 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     </a>
     <div id="top" class="page">
       <div class="rack">
-        <div class="cab-top">
+        <header class="cab-top">
           <span>RACK-01 · WIKTORKOWALSKI.PL</span>
           <span class="online">
             <span class="dot" aria-hidden="true"></span>42U · ONLINE
           </span>
-        </div>
+        </header>
         <div class="cabinet">
           <div class="rail" aria-hidden="true"></div>
           <div class="units">

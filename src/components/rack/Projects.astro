@@ -1,18 +1,21 @@
 ---
-import { getCollection, render } from "astro:content";
+import { render } from "astro:content";
 import Device from "./Device.astro";
+import { getServers } from "../../lib/servers";
 
-const projects = (await getCollection("projects", (p) => !p.data.hidden)).sort(
-  (a, b) => a.data.order - b.data.order,
-);
+// One project = one 2U server. The front panel is the summary; "Details" slides the server out
+// of the rack and shows what is on top of the chassis: the README and a status panel that asks
+// GitHub how the repository is doing. Without JavaScript every server is simply slid out.
 const servers = await Promise.all(
-  projects.map(async (p, i) => ({
-    p,
-    no: `SRV-${String(i + 1).padStart(2, "0")}`,
-    Content: (await render(p)).Content,
-  })),
+  (await getServers()).map(async (s) => ({ ...s, Content: (await render(s.p)).Content })),
 );
 const bays = ["", "", "amber", "", "", "off", "", "off"];
+// "https://github.com/owner/name" → "owner/name"
+const slug = (repo?: string) => repo?.match(/^https:\/\/github\.com\/([^/]+\/[^/]+?)\/?$/)?.[1];
+const host = (url: string) => new URL(url).host;
+/** "owner/name" that may wrap after the slash instead of in the middle of a word. */
+const breakable = (text: string) =>
+  text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`).replaceAll("/", "/<wbr>");
 ---
 
 <section id="projects" aria-labelledby="projects-h" class="group">
@@ -20,58 +23,62 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
     <h2 id="projects-h" class="h-dev">
       Projects
     </h2>
-    <span class="tag-dev">{servers.length} SERVERS</span>
+    <span class="tools">
+      <button type="button" class="all" data-srv-all hidden>
+        Pull all out
+      </button>
+      <span class="tag-dev full-only">{servers.length} SERVERS</span>
+    </span>
   </div>
   {servers.map(({ p, no, Content }) => (
-    <Device as="article" labelledby={`srv-${p.id}`} class="srv">
-      <div class="bays full-only" aria-hidden="true">
-        {bays.map((c) => (
-          <span class="bay">
-            <i class:list={["dot", c]} />
-            <i class="handle" />
-          </span>
-        ))}
-      </div>
-      <div class="info">
-        <div class="title">
-          <span class="plate">{no}</span>
-          <h3 id={`srv-${p.id}`}>{p.data.title}</h3>
-        </div>
-        <p class="desc">{p.data.summary}</p>
-        <div class="more">
-          <Content />
-        </div>
-        <ul class="chips">
-          {p.data.stack.map((t) => (
-            <li>{t}</li>
+    <article class="srv" id={`srv-${p.id}`} aria-labelledby={`srv-${p.id}-h`} data-srv={p.id}>
+      <Device as="div" class="face">
+        <div class="bays full-only" aria-hidden="true">
+          {bays.map((c) => (
+            <span class="bay">
+              <i class:list={["dot", c]} />
+              <i class="handle" />
+            </span>
           ))}
-          {p.data.status !== "active" && <li class="st">{p.data.status}</li>}
-        </ul>
-      </div>
-      <div class="act">
-        <span class="ind" aria-hidden="true">
-          <span>
-            <i class="dot" />
-            PWR
+        </div>
+        <div class="info">
+          <div class="title">
+            <span class="plate">{no}</span>
+            <h3 id={`srv-${p.id}-h`}>{p.data.title}</h3>
+          </div>
+          <p class="desc">{p.data.summary}</p>
+          <ul class="chips">
+            {p.data.stack.map((t) => (
+              <li>{t}</li>
+            ))}
+            {p.data.status !== "active" && <li class="st">{p.data.status}</li>}
+          </ul>
+        </div>
+        <div class="act">
+          <span class="ind" aria-hidden="true">
+            <span>
+              <i class="dot" />
+              PWR
+            </span>
+            <span>
+              <i class="dot" />
+              NET
+            </span>
+            <span>
+              <i class:list={["dot", p.data.status === "active" ? "amber" : "off"]} />
+              ACT
+            </span>
           </span>
-          <span>
-            <i class="dot" />
-            NET
-          </span>
-          <span>
-            <i class:list={["dot", p.data.status === "active" ? "amber" : "off"]} />
-            ACT
-          </span>
-        </span>
-        <span class="btns">
-          {p.data.url && (
-            <a class="btn" href={p.data.url} aria-label={`Open ${p.data.title}`}>
-              Live
-            </a>
-          )}
-          {p.data.repo && (
-            <a class="btn" href={p.data.repo} aria-label={`Source of ${p.data.title} on GitHub`}>
-              Source
+          <span class="btns">
+            <button
+              type="button"
+              class="btn pull"
+              data-srv-toggle
+              aria-expanded="true"
+              aria-controls={`srv-${p.id}-tray`}
+              aria-label={`Details of ${p.data.title}`}
+            >
+              Details
               <svg
                 aria-hidden="true"
                 width="13"
@@ -83,16 +90,253 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
                 stroke-linecap="round"
                 stroke-linejoin="round"
               >
-                <path d="M7 17L17 7" />
-                <path d="M8 7h9v9" />
+                <path d="M6 9l6 6 6-6" />
               </svg>
-            </a>
-          )}
-        </span>
+            </button>
+            {p.data.url && (
+              <a class="btn" href={p.data.url} aria-label={`Live site of ${p.data.title}`}>
+                Live
+              </a>
+            )}
+            {p.data.repo && (
+              <a class="btn" href={p.data.repo} aria-label={`Source of ${p.data.title} on GitHub`}>
+                Source
+                <svg
+                  aria-hidden="true"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M7 17L17 7" />
+                  <path d="M8 7h9v9" />
+                </svg>
+              </a>
+            )}
+          </span>
+        </div>
+      </Device>
+
+      <div class="tray" id={`srv-${p.id}-tray`}>
+        <div class="tray-in">
+          <div class="chassis">
+            <div class="vents" aria-hidden="true" />
+            <div class="lid">
+              <div class="readme">
+                <span class="tag-dev">README.md</span>
+                <div class="more">
+                  <Content />
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-h">
+                  <span class="tag-dev">{no} · STATUS</span>
+                  {slug(p.data.repo) && (
+                    <span class="signal" data-signal hidden>
+                      <i class="dot off" aria-hidden="true" />
+                      <span data-signal-text>GitHub</span>
+                    </span>
+                  )}
+                </div>
+                <dl data-live data-repo={slug(p.data.repo)}>
+                  <div>
+                    <dt>state</dt>
+                    <dd>{p.data.status}</dd>
+                  </div>
+                  {p.data.repo && (
+                    <div>
+                      <dt>repo</dt>
+                      <dd>
+                        <a href={p.data.repo} set:html={breakable(slug(p.data.repo) ?? host(p.data.repo))} />
+                      </dd>
+                    </div>
+                  )}
+                  {p.data.url && (
+                    <div>
+                      <dt>url</dt>
+                      <dd>
+                        <a href={p.data.url}>{host(p.data.url)}</a>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            </div>
+            <button type="button" class="lip" data-srv-close>
+              <span class="grip" aria-hidden="true" />
+              Push back in
+            </button>
+          </div>
+        </div>
       </div>
-    </Device>
+    </article>
   ))}
 </section>
+
+<script>
+  import { calm, listen, reveal } from "../../lib/rack-bus";
+  import { loadRepo, type RepoInfo } from "../../lib/github";
+
+  const servers = [...document.querySelectorAll<HTMLElement>("[data-srv]")];
+  const all = document.querySelector<HTMLButtonElement>("[data-srv-all]");
+  const isOpen = (srv: HTMLElement) => srv.classList.contains("open");
+
+  function set(srv: HTMLElement, open: boolean) {
+    srv.classList.toggle("open", open);
+    srv.querySelector("[data-srv-toggle]")?.setAttribute("aria-expanded", String(open));
+    if (open) status(srv);
+    if (all) {
+      all.textContent = servers.every(isOpen) ? "Push all in" : "Pull all out";
+    }
+  }
+
+  // ── status panel: live numbers from the GitHub API, asked once per server ──────────────────
+
+  const row = (name: string, ...value: (Node | string)[]) => {
+    const div = document.createElement("div");
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.append(...value);
+    div.append(dt, dd);
+    return div;
+  };
+  /** A row whose value needs the whole width: label on top. */
+  const block = (name: string, ...value: (Node | string)[]) => {
+    const div = row(name, ...value);
+    div.className = "wide";
+    return div;
+  };
+
+  function ago(iso: string) {
+    const days = Math.round((Date.now() - Date.parse(iso)) / 864e5);
+    const fmt = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+    if (days < 1) return "today";
+    if (days < 14) return fmt.format(-days, "day");
+    if (days < 60) return fmt.format(-Math.round(days / 7), "week");
+    if (days < 730) return fmt.format(-Math.round(days / 30.4), "month");
+    return fmt.format(-Math.round(days / 365.25), "year");
+  }
+
+  function show(list: HTMLElement, info: RepoInfo) {
+    if (info.pushedAt) {
+      const time = document.createElement("time");
+      time.dateTime = info.pushedAt;
+      time.title = info.pushedAt.slice(0, 10);
+      time.textContent = ago(info.pushedAt);
+      list.append(row("last push", time));
+    }
+    if (info.languages.length) {
+      const bar = document.createElement("span");
+      bar.className = "bar";
+      bar.setAttribute("aria-hidden", "true");
+      for (const l of info.languages) {
+        const seg = document.createElement("i");
+        seg.style.flexGrow = String(l.share);
+        bar.append(seg);
+      }
+      const legend = document.createElement("ul");
+      legend.className = "langs";
+      for (const l of info.languages) {
+        const li = document.createElement("li");
+        const key = document.createElement("i");
+        key.setAttribute("aria-hidden", "true");
+        li.append(key, `${l.name} ${Math.max(1, Math.round(l.share * 100))}%`);
+        legend.append(li);
+      }
+      list.append(block("code", bar, legend));
+    }
+    if (info.commits.length) {
+      const ol = document.createElement("ol");
+      ol.className = "commits";
+      for (const c of info.commits) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        const date = document.createElement("span");
+        date.textContent = c.date.slice(0, 10);
+        a.href = c.url;
+        a.textContent = a.title = c.message;
+        li.append(date, a);
+        ol.append(li);
+      }
+      list.append(block("last commits", ol));
+    }
+  }
+
+  async function status(srv: HTMLElement) {
+    const list = srv.querySelector<HTMLElement>("[data-live]");
+    const signal = srv.querySelector<HTMLElement>("[data-signal]");
+    const repo = list?.dataset.repo;
+    if (!list || !signal || !repo || list.dataset.asked) return;
+    list.dataset.asked = "1";
+    const say = (text: string, led: string) => {
+      signal.hidden = false;
+      signal.querySelector("[data-signal-text]")!.textContent = text;
+      signal.querySelector(".dot")!.className = `dot ${led}`;
+    };
+    say("asking GitHub", "amber");
+    try {
+      show(list, await loadRepo(repo));
+      say("live from GitHub", "");
+    } catch {
+      say("GitHub unreachable", "off");
+    }
+  }
+
+  // ── wiring ─────────────────────────────────────────────────────────────────────────────────
+
+  /** Close from inside the slid-out part: focus and the viewport go back to the front panel. */
+  function shut(srv: HTMLElement) {
+    set(srv, false);
+    srv.querySelector<HTMLElement>("[data-srv-toggle]")?.focus({ preventScroll: true });
+    if (srv.getBoundingClientRect().top < 0) reveal(srv, "start");
+  }
+
+  for (const srv of servers) {
+    set(srv, false);
+    srv.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("[data-srv-close]")) return shut(srv);
+      const onButton = target.closest("[data-srv-toggle]");
+      // The whole front panel works as a handle, as long as the click is not on a link,
+      // not inside the slid-out part, and not the end of a text selection.
+      const onFace = !target.closest("a, button, .tray") && !getSelection()?.toString();
+      if (onButton || onFace) set(srv, !isOpen(srv));
+    });
+    srv.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen(srv)) shut(srv);
+    });
+  }
+
+  if (all) {
+    all.hidden = false;
+    all.addEventListener("click", () => {
+      const open = !servers.every(isOpen);
+      for (const srv of servers) set(srv, open);
+    });
+  }
+
+  // The KVM console: `open srv-01`, `close`.
+  listen("rack:server", (cmd) => {
+    const hit = cmd.id === "all" ? servers : servers.filter((s) => s.dataset.srv === cmd.id);
+    for (const srv of hit) set(srv, cmd.open);
+    if (cmd.reveal && hit[0]) reveal(hit[0], "start");
+  });
+
+  // Links straight to a server (/#srv-wojtusdiscord) arrive with it slid out.
+  function fromHash() {
+    const srv = servers.find((s) => `#${s.id}` === location.hash);
+    if (!srv) return;
+    set(srv, true);
+    if (!calm()) reveal(srv, "start");
+  }
+  addEventListener("hashchange", fromHash);
+  fromHash();
+</script>
 
 <style>
   .group {
@@ -112,11 +356,63 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
     border-radius: 3px;
     background-image: repeating-linear-gradient(90deg, #0d0f11 0 2px, #181b1f 2px 4px);
   }
-  .cable > * {
+  .cable > *,
+  .tools > * {
     padding: 4px 10px;
     background: #121518;
   }
-  :global(.body.srv) {
+  .cable > .tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+    background: none;
+  }
+  .all {
+    min-height: 28px;
+    white-space: nowrap;
+    border: 1px solid #33393f;
+    border-radius: 2px;
+    font: 700 11px/1.4 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .all[hidden] {
+    display: none;
+  }
+  .all:hover {
+    border-color: var(--muted);
+    color: var(--ink);
+  }
+
+  .srv {
+    scroll-margin-top: 1rem;
+  }
+  /* The front panel. Slid out, it sits a little closer to the viewer than its neighbours. */
+  .srv > :global(.dev) {
+    position: relative;
+    transition:
+      transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.38s;
+  }
+  :global(html.js) .srv > :global(.dev) {
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    :global(html.js) .srv:not(.open) > :global(.dev:hover) {
+      filter: brightness(1.07);
+    }
+  }
+  :global(html.js) .srv.open > :global(.dev) {
+    z-index: 1;
+    transform: scale(1.008);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 14px 28px rgba(0, 0, 0, 0.6);
+  }
+  :global(.body.face) {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -182,16 +478,12 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
     line-height: 1.5;
     color: var(--soft);
   }
-  .more {
-    font-size: 14px;
-    line-height: 1.55;
-    color: var(--muted);
+  /* Lit from the switch (SW-01): this server is on the other end of the pressed port. */
+  .srv:global(.traced) .plate {
+    background: var(--amber);
   }
-  .more :global(p) {
-    margin: 0;
-  }
-  .more :global(code) {
-    font: 0.9em var(--mono);
+  .srv:global(.traced) .ind span:nth-child(2) .dot {
+    --c: var(--amber);
   }
   .chips {
     display: flex;
@@ -212,14 +504,18 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
     color: var(--amber);
     border-color: #8a5d14;
   }
+  /* Stays on the right edge of the panel, also once it has wrapped under the text. */
   .act {
     display: flex;
     align-items: center;
     gap: 18px;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
   }
   .btns {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
   .btn {
@@ -235,9 +531,383 @@ const bays = ["", "", "amber", "", "", "off", "", "off"];
     color: var(--ink);
     text-decoration: none;
     font: 600 12px/1 var(--mono);
+    cursor: pointer;
   }
   .btn:hover {
     background: linear-gradient(180deg, #535b64, #383e45);
     color: var(--ink);
+  }
+  .pull svg {
+    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .srv.open .pull {
+    background: linear-gradient(180deg, #30353b, #3d444b);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  }
+  .srv.open .pull svg {
+    transform: rotate(180deg);
+  }
+  :global(html:not(.js)) .pull {
+    display: none;
+  }
+
+  /* The part that comes out of the rack. Height animates through the 0fr → 1fr grid row. */
+  .tray {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .tray-in {
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 var(--ear-w) 10px;
+  }
+  /* Telescopic rails, where the ears were: two steel members and the bearing track between. */
+  .tray-in::before,
+  .tray-in::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 26px;
+    width: var(--ear-w);
+    border-radius: 0 0 2px 2px;
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent 26px),
+      radial-gradient(circle, #0a0c0e 1.5px, transparent 2px) center top / 100% 32px repeat-y,
+      linear-gradient(
+        90deg,
+        #121518 0 14%,
+        #3b4249 14% 32%,
+        #121518 32% 38%,
+        #59616a 38% 62%,
+        #121518 62% 68%,
+        #3b4249 68% 86%,
+        #121518 86%
+      );
+  }
+  .tray-in::before {
+    left: 0;
+  }
+  .tray-in::after {
+    right: 0;
+  }
+  :global(html.js) .tray {
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :global(html.js) .srv.open .tray {
+    grid-template-rows: 1fr;
+  }
+  /* Closed means gone: nothing inside can be focused or read out. */
+  :global(html.js) .tray-in {
+    visibility: hidden;
+    transition: visibility 0s 0.38s;
+  }
+  :global(html.js) .srv.open .tray-in {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .chassis {
+    background-color: #171a1e;
+    background-image:
+      linear-gradient(180deg, rgba(0, 0, 0, 0.8), transparent 30px),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 3px);
+    border: 1px solid #060708;
+    border-top: 0;
+    border-radius: 0 0 4px 4px;
+    box-shadow:
+      inset 1px 0 0 rgba(255, 255, 255, 0.05),
+      inset -1px 0 0 rgba(255, 255, 255, 0.05),
+      0 8px 14px rgba(0, 0, 0, 0.55);
+  }
+  :global(html.js) .chassis {
+    transform: translateY(-18px);
+    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :global(html.js) .srv.open .chassis {
+    transform: none;
+  }
+  .vents {
+    height: 18px;
+    margin: 0 20px;
+    background: radial-gradient(circle, #040506 1.6px, transparent 2px) center top / 8px 6px;
+  }
+  .lid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 32px;
+    padding: 14px 20px 18px;
+  }
+  .readme {
+    flex: 1 1 380px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lip {
+    width: 100%;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: linear-gradient(180deg, #1d2125, #121518);
+    border: 0;
+    border-top: 1px solid #060708;
+    border-radius: 0 0 3px 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    font: 700 11px/1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .lip:hover {
+    color: var(--ink);
+    background: linear-gradient(180deg, #262b30, #181b1f);
+  }
+  .lip:focus-visible {
+    outline-offset: -3px;
+  }
+  .grip {
+    width: 22px;
+    height: 7px;
+    border-block: 2px solid currentColor;
+    opacity: 0.6;
+  }
+  :global(html:not(.js)) .lip {
+    display: none;
+  }
+  .more {
+    max-width: 64ch;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--soft);
+    overflow-wrap: break-word;
+  }
+  .more :global(:first-child) {
+    margin-top: 0;
+  }
+  .more :global(:last-child) {
+    margin-bottom: 0;
+  }
+  .more :global(p),
+  .more :global(ul),
+  .more :global(ol) {
+    margin: 0 0 0.8em;
+  }
+  .more :global(ul),
+  .more :global(ol) {
+    padding-left: 1.2em;
+  }
+  .more :global(h4),
+  .more :global(h5) {
+    margin: 1.2em 0 0.4em;
+    font: 700 12px/1.4 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .more :global(code) {
+    font: 0.9em var(--mono);
+    color: var(--text);
+  }
+  .more :global(pre) {
+    padding: 10px 12px;
+    overflow-x: auto;
+    background: #08090b;
+    border: 1px solid #000;
+    border-radius: 3px;
+    font: 13px/1.6 var(--mono);
+  }
+  .more :global(img) {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #000;
+    border-radius: 3px;
+  }
+
+  /* Status panel: a small service display on the lid. */
+  .panel {
+    flex: 1 1 400px;
+    min-width: 0;
+    max-width: 520px;
+    align-self: flex-start;
+    padding: 12px 14px;
+    background: #08090b;
+    border: 3px solid #0d0f11;
+    border-radius: 4px;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.9);
+    font: 13px/1.6 var(--mono);
+  }
+  .panel-h {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 8px;
+  }
+  .signal {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .signal[hidden] {
+    display: none;
+  }
+  dl {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  dl :global(div) {
+    display: flex;
+    gap: 12px;
+  }
+  dl :global(dt) {
+    flex: none;
+    width: 9ch;
+    color: var(--muted);
+  }
+  dl :global(.wide) {
+    flex-direction: column;
+    gap: 0;
+    margin-top: 6px;
+  }
+  dl :global(.wide dt) {
+    width: auto;
+  }
+  dl :global(dd) {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  dl :global(a) {
+    color: var(--text);
+  }
+  dl :global(a:hover) {
+    color: var(--link);
+  }
+  dl :global(.bar) {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+    margin: 5px 0 4px;
+  }
+  dl :global(.langs) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  dl :global(.langs li) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  /* Bar segments and their legend keys share the colours, in order. */
+  dl :global(.bar i),
+  dl :global(.langs i) {
+    background: var(--led);
+    border-radius: 1px;
+  }
+  dl :global(.bar i) {
+    min-width: 3px;
+  }
+  dl :global(.langs i) {
+    flex: none;
+    width: 8px;
+    height: 8px;
+  }
+  dl :global(.bar i:nth-child(2)),
+  dl :global(.langs li:nth-child(2) i) {
+    background: var(--amber);
+  }
+  dl :global(.bar i:nth-child(3)),
+  dl :global(.langs li:nth-child(3) i) {
+    background: var(--muted);
+  }
+  dl :global(.bar i:nth-child(n + 4)),
+  dl :global(.langs li:nth-child(n + 4) i) {
+    background: #4a525a;
+  }
+  dl :global(.commits) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* One commit per line, each line a full 24px target. */
+  dl :global(.commits li) {
+    display: flex;
+    gap: 10px;
+    line-height: 24px;
+  }
+  dl :global(.commits span) {
+    flex: none;
+    color: var(--muted);
+  }
+  dl :global(.commits a) {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 640px) {
+    /* LEDs in a strip above the buttons, so three buttons still fit on one line. */
+    .act {
+      flex: 1 1 100%;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .act .ind {
+      flex-direction: row;
+      gap: 14px;
+    }
+    .btn {
+      padding: 0 12px;
+    }
+    .lid {
+      padding: 10px 12px 14px;
+    }
+    .vents {
+      margin: 0 10px;
+    }
+    .panel {
+      max-width: none;
+    }
+    /* Date above the subject, and the subject may wrap. */
+    dl :global(.commits li) {
+      flex-direction: column;
+      gap: 0;
+      margin-bottom: 6px;
+      line-height: inherit;
+    }
+    dl :global(.commits a) {
+      white-space: normal;
+    }
+  }
+  @media (pointer: coarse) {
+    .all {
+      min-height: 36px;
+    }
+    .lip {
+      min-height: 44px;
+    }
+    dl :global(a) {
+      display: inline-block;
+      padding: 4px 0;
+    }
   }
 </style>

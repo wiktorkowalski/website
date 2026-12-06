@@ -4,6 +4,7 @@ export const SITE = {
   description: "Software engineer. .NET, Node.js and AWS, with a soft spot for infrastructure.",
   author: "Wiktor Kowalski",
   blog: "https://blog.wiktorkowalski.pl",
+  repo: "https://github.com/wiktorkowalski/website",
   email: "mail@wiktorkowalski.pl",
 };
 
