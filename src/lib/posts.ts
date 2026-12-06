@@ -13,7 +13,15 @@ export interface Post {
 // BLOG_URL overrides the source, e.g. a local blog dev server.
 const BLOG = process.env.BLOG_URL ?? SITE.blog;
 
+// One fetch per build, however many devices ask.
+let all: Promise<Post[]> | undefined;
+
 export async function getPosts(limit = 6): Promise<Post[]> {
+  all ??= load();
+  return (await all).slice(0, limit);
+}
+
+async function load(): Promise<Post[]> {
   try {
     const res = await fetch(`${BLOG}/posts.json`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -28,8 +36,7 @@ export async function getPosts(limit = 6): Promise<Post[]> {
         url: p.url ? String(p.url) : new URL(String(p.link), BLOG).href,
       }))
       .filter((p) => !Number.isNaN(p.date.valueOf()))
-      .sort((a, b) => b.date.valueOf() - a.date.valueOf())
-      .slice(0, limit);
+      .sort((a, b) => b.date.valueOf() - a.date.valueOf());
   } catch (err) {
     console.warn(`[posts] could not load ${BLOG}/posts.json: ${err}`);
     return [];
