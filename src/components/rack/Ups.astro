@@ -10,10 +10,14 @@ import { SITE, STATUS } from "../../consts";
     </h2>
     <span class="tag-dev">UPS-01</span>
   </div>
-  <div class="lcd">
+  <div class="lcd" role="status">
     <span class="k">STATUS</span>
-    <span class="v">{STATUS.headline}</span>
-    <span class="d">{STATUS.detail}</span>
+    <span class="v" data-lcd-v>
+      {STATUS.headline}
+    </span>
+    <span class="d" data-lcd-d>
+      {STATUS.detail}
+    </span>
   </div>
   <div class="cta">
     <a href={`mailto:${SITE.email}`} class="mail">
@@ -33,6 +37,29 @@ import { SITE, STATUS } from "../../consts";
       </svg>
       {SITE.email}
     </a>
+    <button
+      type="button"
+      class="copy"
+      data-copy={SITE.email}
+      aria-label="Copy the address"
+      title="Copy"
+      hidden
+    >
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+        <path d="M5 15V6a2 2 0 0 1 2-2h9"></path>
+      </svg>
+    </button>
   </div>
   <span class="ind" aria-hidden="true">
     <span>
@@ -46,6 +73,34 @@ import { SITE, STATUS } from "../../consts";
     </span>
   </span>
 </Device>
+
+<script>
+  // The copy key puts the address on the clipboard and says so on the UPS display.
+  const ups = document.querySelector<HTMLElement>("#contact");
+  const key = ups?.querySelector<HTMLButtonElement>("[data-copy]");
+  const head = ups?.querySelector<HTMLElement>("[data-lcd-v]");
+  const detail = ups?.querySelector<HTMLElement>("[data-lcd-d]");
+
+  if (key && head && detail && navigator.clipboard) {
+    const idle = [head.textContent, detail.textContent];
+    let back = 0;
+    const say = (title: string, text: string) => {
+      head.textContent = title;
+      detail.textContent = text;
+      clearTimeout(back);
+      back = window.setTimeout(() => ([head.textContent, detail.textContent] = idle), 2600);
+    };
+    key.hidden = false;
+    key.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(key.dataset.copy ?? "");
+        say("COPIED", "The address is on your clipboard.");
+      } catch {
+        say("NOT COPIED", "The browser said no. Select the address instead.");
+      }
+    });
+  }
+</script>
 
 <style>
   :global(.body.ups) {
@@ -89,6 +144,32 @@ import { SITE, STATUS } from "../../consts";
   .cta {
     flex: 1 1 240px;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .copy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(180deg, #474e56, #30353b);
+    border: 1px solid #0a0c0e;
+    border-radius: 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .copy[hidden] {
+    display: none;
+  }
+  .copy:hover {
+    background: linear-gradient(180deg, #535b64, #383e45);
+  }
+  .copy:active {
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
   }
   .mail {
     display: inline-flex;
@@ -114,5 +195,41 @@ import { SITE, STATUS } from "../../consts";
   .ind .dot {
     width: 7px;
     height: 7px;
+  }
+
+  @media (max-width: 640px) {
+    /* LEDs in a strip under the display, then the address and its copy key on one line. */
+    .ind {
+      order: 1;
+      flex: 1 1 100%;
+      flex-direction: row;
+      gap: 14px;
+    }
+    .cta {
+      order: 2;
+      flex: 1 1 100%;
+      flex-wrap: nowrap;
+    }
+    .mail {
+      flex: 1 1 auto;
+      min-width: 0;
+      justify-content: center;
+      padding: 0 12px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .copy {
+      flex: none;
+    }
+  }
+  /* The narrowest phones: the envelope goes so the address stays on one line. */
+  @media (max-width: 350px) {
+    .mail {
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    .mail svg {
+      display: none;
+    }
   }
 </style>
