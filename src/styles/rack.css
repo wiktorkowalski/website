@@ -22,6 +22,17 @@
   }
 }
 
+/* Visitors who asked for less motion get every state change at once: no sliding trays, no
+   winding tape, no cross-fades. The scripts check the same preference (calm() in rack-bus.ts). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .page {
   padding: var(--page-pad);
 }
