@@ -1,54 +1,143 @@
 ---
-import { getCollection } from "astro:content";
 import Device from "./Device.astro";
+import { getCv } from "../../lib/cv";
+import { fmtYm, ym } from "../../lib/timeline";
+import type { TapeSeg } from "../../lib/rack-types";
 
-// CV as a log: running job = RUN (amber), past jobs = INFO, schools = EDU.
-const cv = (await getCollection("cv")).map((e) => e.data);
-const when = (e: { from: string; to?: string }) =>
-  !e.to ? `${e.from}–now` : e.to === e.from ? e.from : `${e.from}–${e.to}`;
-const log = cv
-  .flatMap((e) => {
-    if (e.kind === "job")
-      return [
-        {
-          from: e.from,
-          when: when(e),
-          lvl: e.to ? "INFO" : "RUN ",
-          run: !e.to,
-          what: `${e.role} @ ${e.company}`,
-          notes: e.notes,
-        },
-      ];
-    if (e.kind === "school")
-      return [
-        {
-          from: e.from,
-          when: when(e),
-          lvl: "EDU ",
-          run: false,
-          what: `${e.degree}, ${e.school}`,
-          notes: [] as string[],
-        },
-      ];
-    return [];
-  })
-  .sort((a, b) => b.from.localeCompare(a.from));
-const certs = cv.flatMap((e) => (e.kind === "cert" ? [e] : []));
+// The CV on tape. Two tracks (jobs, education) recorded along one time axis, a read head the
+// visitor can drag, and the log below it listing every entry. Without JavaScript the tape is a
+// static chart and the log is the whole story.
+const { log, certs, axis } = await getCv();
+const total = axis.end - axis.start;
+const pct = (months: number) => `${((months / total) * 100).toFixed(3)}%`;
+
+const tracks = [
+  { key: "job", label: "JOB", entries: log.filter((l) => l.kind === "job") },
+  { key: "school", label: "EDU", entries: log.filter((l) => l.kind === "school") },
+];
+const segs: TapeSeg[] = log.map((l) => ({
+  kind: l.kind,
+  what: l.what,
+  from: l.start - axis.start,
+  to: l.end - axis.start,
+}));
+
+const icons = {
+  first: "M6 5v14M19 5l-9 7 9 7z",
+  prev: "M17 5l-9 7 9 7z",
+  next: "M7 5l9 7-9 7z",
+  last: "M18 5v14M5 5l9 7-9 7z",
+};
+const transport = [
+  { seek: "first", label: "Rewind to the start", d: icons.first },
+  { seek: "prev", label: "Previous entry", d: icons.prev },
+  { seek: "next", label: "Next entry", d: icons.next },
+  { seek: "last", label: "Fast-forward to now", d: icons.last },
+];
 ---
 
 <Device id="log" labelledby="log-h" class="tape">
-  <div class="head">
+  <div class="head-row">
     <h2 id="log-h" class="h-dev">
       Experience
     </h2>
     <span class="tag-dev">LOG-01 · TAPE LIBRARY</span>
   </div>
+
+  <div class="deck" data-deck data-start={axis.start} data-total={total} data-segs={JSON.stringify(segs)}>
+    <div class="drive">
+      <svg class="reel full-only" data-reel="supply" viewBox="-32 -32 64 64" aria-hidden="true">
+        <circle class="flange" r="30"></circle>
+        <circle class="pack" r="27"></circle>
+        <g class="spin">
+          <path class="spoke" d="M0 0V-29M0 0L25.1 14.5M0 0L-25.1 14.5"></path>
+          <circle class="hub" r="10"></circle>
+          <circle class="hole" r="2"></circle>
+          <circle class="hole" cy="-6" r="1.7"></circle>
+          <circle class="hole" cx="5.2" cy="3" r="1.7"></circle>
+          <circle class="hole" cx="-5.2" cy="3" r="1.7"></circle>
+        </g>
+      </svg>
+      <div class="path">
+        <div class="names" aria-hidden="true">
+          {tracks.map((t) => (
+            <span>{t.label}</span>
+          ))}
+        </div>
+        <div class="strip" data-strip>
+          {tracks.map((t) => (
+            <div class:list={["trk", t.key]}>
+              {t.entries.map((e) => (
+                <span
+                  class:list={["seg", { run: e.run }]}
+                  style={`left:${pct(e.start - axis.start)};width:${pct(e.end - e.start)}`}
+                  data-from={e.start - axis.start}
+                  data-to={e.end - axis.start}
+                  title={`${e.when}  ${e.what}`}
+                >
+                  <span class="sl">{e.short}</span>
+                </span>
+              ))}
+            </div>
+          ))}
+          <span class="playhead" data-head aria-hidden="true">
+            <span class="flag" data-flag>
+              {fmtYm(axis.end - 1)}
+            </span>
+          </span>
+        </div>
+        <div class="ticks" aria-hidden="true">
+          {axis.years.map((y) => (
+            <span style={`left:${pct(ym(y, 1) - axis.start)}`}>
+              <i>'{String(y).slice(2)}</i>
+            </span>
+          ))}
+        </div>
+      </div>
+      <svg class="reel full-only" data-reel="takeup" viewBox="-32 -32 64 64" aria-hidden="true">
+        <circle class="flange" r="30"></circle>
+        <circle class="pack" r="27"></circle>
+        <g class="spin">
+          <path class="spoke" d="M0 0V-29M0 0L25.1 14.5M0 0L-25.1 14.5"></path>
+          <circle class="hub" r="10"></circle>
+          <circle class="hole" r="2"></circle>
+          <circle class="hole" cy="-6" r="1.7"></circle>
+          <circle class="hole" cx="5.2" cy="3" r="1.7"></circle>
+          <circle class="hole" cx="-5.2" cy="3" r="1.7"></circle>
+        </g>
+      </svg>
+    </div>
+
+    <div class="transport" data-transport hidden>
+      <div class="keys" role="group" aria-label="Tape transport">
+        {transport.map((b) => (
+          <button type="button" class="tkey" data-seek={b.seek} aria-label={b.label} title={b.label}>
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d={b.d} />
+            </svg>
+          </button>
+        ))}
+      </div>
+      <div class="readout" data-readout aria-live="off"></div>
+    </div>
+  </div>
+
   <div class="cols">
     <ol class="log">
       {log.map((l) => (
-        <li>
+        <li data-from={l.start - axis.start} data-to={l.end - axis.start}>
           <span class="when">{l.when}</span>
-          <span class:list={["lvl", { run: l.run }]}>{l.lvl}</span>
+          <span class:list={["lvl", { run: l.run }]}>{l.lvl.padEnd(4)}</span>
           <span class="what">
             {l.what}
             {l.notes.map((n) => (
@@ -73,19 +162,456 @@ const certs = cv.flatMap((e) => (e.kind === "cert" ? [e] : []));
   </div>
 </Device>
 
+<script>
+  import { listen, reveal } from "../../lib/rack-bus";
+  import { fmtYm } from "../../lib/timeline";
+  import type { TapeSeg } from "../../lib/rack-types";
+
+  const deck = document.querySelector<HTMLElement>("[data-deck]");
+  if (deck) mount(deck);
+
+  function mount(deck: HTMLElement) {
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => deck.querySelector<T>(sel)!;
+    const strip = $("[data-strip]");
+    const flag = $("[data-flag]");
+    const readout = $("[data-readout]");
+    const start = Number(deck.dataset.start);
+    const total = Number(deck.dataset.total);
+    const last = total - 1;
+    const segs: TapeSeg[] = JSON.parse(deck.dataset.segs ?? "[]");
+    const marked = [...document.querySelectorAll<HTMLElement>("#log [data-from]")];
+    // Where prev / next stop: the first month of every entry, and today.
+    const stops = [...new Set([...segs.map((s) => s.from), last])].sort((a, b) => a - b);
+    const month = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+    const clamp = (v: number) => Math.max(0, Math.min(last, Math.round(v)));
+
+    let at = -1;
+
+    function seek(to: number, spoken = false) {
+      const v = clamp(to);
+      if (v === at) return;
+      at = v;
+      const here = segs.filter((s) => s.from <= v && v < s.to);
+      const p = (v + 0.5) / total;
+
+      deck.style.setProperty("--p", String(p));
+      deck.style.setProperty("--turn", `${v * 30}deg`);
+      flag.textContent = fmtYm(start + v);
+      flag.dataset.edge = p < 0.12 ? "left" : p > 0.88 ? "right" : "";
+      for (const el of marked) {
+        el.classList.toggle("on", Number(el.dataset.from) <= v && v < Number(el.dataset.to));
+      }
+
+      const line = (label: string, kind: TapeSeg["kind"]) => {
+        const row = document.createElement("div");
+        const b = document.createElement("b");
+        const span = document.createElement("span");
+        const names = here.filter((s) => s.kind === kind).map((s) => s.what);
+        b.textContent = label;
+        span.textContent = names.join(" + ") || "—";
+        row.append(b, span);
+        row.classList.toggle("silent", names.length === 0);
+        return row;
+      };
+      const date = document.createElement("strong");
+      date.textContent = fmtYm(start + v);
+      // Only the transport keys announce: the slider already reads out its own value.
+      readout.setAttribute("aria-live", spoken ? "polite" : "off");
+      readout.replaceChildren(date, line("JOB", "job"), line("EDU", "school"));
+
+      const when = month.format(new Date(Date.UTC(Math.floor((start + v) / 12), (start + v) % 12, 1)));
+      strip.setAttribute("aria-valuenow", String(v));
+      strip.setAttribute("aria-valuetext", [when, ...here.map((s) => s.what)].join(". "));
+    }
+
+    // ── the head: drag, click or use the arrow keys ──────────────────────────────────────────
+
+    strip.setAttribute("role", "slider");
+    strip.setAttribute("aria-label", "Read head position on the timeline");
+    strip.setAttribute("aria-valuemin", "0");
+    strip.setAttribute("aria-valuemax", String(last));
+    strip.tabIndex = 0;
+
+    const fromPointer = (e: PointerEvent) => {
+      const box = strip.getBoundingClientRect();
+      return Math.floor(((e.clientX - box.left) / box.width) * total);
+    };
+    // A finger may be starting a page scroll, so touch only scrubs once it moves sideways.
+    let touch: { x: number; scrubbing: boolean } | null = null;
+
+    strip.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      strip.setPointerCapture(e.pointerId);
+      if (e.pointerType === "touch") {
+        touch = { x: e.clientX, scrubbing: false };
+        return;
+      }
+      deck.classList.add("drag");
+      seek(fromPointer(e));
+    });
+    strip.addEventListener("pointermove", (e) => {
+      if (!strip.hasPointerCapture(e.pointerId)) return;
+      if (touch && !touch.scrubbing) {
+        if (Math.abs(e.clientX - touch.x) < 6) return;
+        touch.scrubbing = true;
+        deck.classList.add("drag");
+      }
+      seek(fromPointer(e));
+    });
+    strip.addEventListener("pointerup", (e) => {
+      if (touch && !touch.scrubbing) seek(fromPointer(e));
+      touch = null;
+      deck.classList.remove("drag");
+    });
+    strip.addEventListener("pointercancel", () => {
+      touch = null;
+      deck.classList.remove("drag");
+    });
+
+    strip.addEventListener("keydown", (e) => {
+      const step: Record<string, number> = {
+        ArrowLeft: at - 1,
+        ArrowDown: at - 1,
+        ArrowRight: at + 1,
+        ArrowUp: at + 1,
+        PageDown: at - 12,
+        PageUp: at + 12,
+        Home: 0,
+        End: last,
+      };
+      if (!(e.key in step)) return;
+      e.preventDefault();
+      seek(step[e.key]);
+    });
+
+    // ── transport keys, the log, the KVM console ─────────────────────────────────────────────
+
+    $("[data-transport]").addEventListener("click", (e) => {
+      const key = (e.target as HTMLElement).closest<HTMLElement>("[data-seek]")?.dataset.seek;
+      if (key === "first") seek(0, true);
+      if (key === "last") seek(last, true);
+      if (key === "prev") seek(stops.findLast((s) => s < at) ?? 0, true);
+      if (key === "next") seek(stops.find((s) => s > at) ?? last, true);
+    });
+
+    for (const row of marked.filter((el) => el.matches("li"))) {
+      row.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("a") || getSelection()?.toString()) return;
+        seek(Number(row.dataset.from));
+      });
+    }
+
+    listen("rack:seek", (cmd) => {
+      seek(cmd.to === "now" ? last : cmd.to === "start" ? 0 : cmd.to - start);
+      if (cmd.reveal) reveal(deck);
+    });
+
+    $("[data-transport]").hidden = false;
+    seek(last);
+  }
+</script>
+
 <style>
   :global(.body.tape) {
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
-  .head {
+  .head-row {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
     flex-wrap: wrap;
   }
+
+  /* ── the deck ───────────────────────────────────────────────────────────────────────────── */
+  .deck {
+    --p: 1;
+    --turn: 0deg;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scroll-margin-top: 5rem;
+  }
+  .drive {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .reel {
+    width: 68px;
+    height: 68px;
+    flex: none;
+  }
+  .flange {
+    fill: #0b0d0f;
+    stroke: #3a4047;
+    stroke-width: 1.5;
+  }
+  /* The wound tape: the supply reel empties as the take-up reel fills. */
+  .pack {
+    fill: #1d1915;
+    stroke: #2b241d;
+    transform: scale(calc(0.42 + 0.58 * var(--fill)));
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  [data-reel="supply"] {
+    --fill: calc(1 - var(--p));
+  }
+  [data-reel="takeup"] {
+    --fill: var(--p);
+  }
+  .spin {
+    transform: rotate(var(--turn));
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .spoke {
+    fill: none;
+    stroke: #3a4047;
+    stroke-width: 3.5;
+  }
+  .hub {
+    fill: #2b3036;
+    stroke: #59616a;
+  }
+  .hole {
+    fill: #060708;
+  }
+  .drag .pack,
+  .drag .spin,
+  .drag .playhead {
+    transition: none;
+  }
+
+  .path {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 30px 14px 6px 12px;
+    background: #08090b;
+    border: 3px solid #0d0f11;
+    border-radius: 4px;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.9);
+  }
+  .names {
+    display: grid;
+    grid-template-rows: repeat(2, 24px);
+    gap: 3px;
+    padding: 4px 0;
+    align-items: center;
+    font: 700 10px/1 var(--mono);
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+  .strip {
+    position: relative;
+    display: grid;
+    grid-template-rows: repeat(2, 24px);
+    gap: 3px;
+    padding: 4px 0;
+    background-color: #131210;
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.05),
+      transparent 30%,
+      rgba(0, 0, 0, 0.35)
+    );
+    border-block: 1px solid #000;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :global(html.js) .strip {
+    cursor: ew-resize;
+  }
+  .trk {
+    position: relative;
+  }
+  .seg {
+    container-type: inline-size;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 3px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    background: rgba(61, 220, 132, 0.16);
+    border: 1px solid rgba(61, 220, 132, 0.6);
+    border-radius: 2px;
+    font: 600 11px/1 var(--mono);
+    color: #b8f0cc;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .seg.run {
+    background: rgba(245, 166, 35, 0.16);
+    border-color: rgba(245, 166, 35, 0.65);
+    color: #ffd899;
+  }
+  .school .seg {
+    background: rgba(163, 171, 179, 0.1);
+    border-color: rgba(163, 171, 179, 0.5);
+    color: var(--soft);
+  }
+  .seg:global(.on) {
+    background: rgba(61, 220, 132, 0.42);
+    border-color: var(--led);
+    color: #effff4;
+  }
+  .seg.run:global(.on) {
+    background: rgba(245, 166, 35, 0.42);
+    border-color: var(--amber);
+    color: #fff3dc;
+  }
+  .school .seg:global(.on) {
+    background: rgba(163, 171, 179, 0.3);
+    border-color: var(--soft);
+    color: var(--ink);
+  }
+  .sl {
+    padding: 0 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @container (max-width: 52px) {
+    .sl {
+      display: none;
+    }
+  }
+
+  .playhead {
+    position: absolute;
+    top: -5px;
+    bottom: -5px;
+    left: calc(var(--p) * 100%);
+    width: 2px;
+    margin-left: -1px;
+    background: var(--amber);
+    box-shadow: 0 0 8px rgba(245, 166, 35, 0.7);
+    pointer-events: none;
+    transition: left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :global(html:not(.js)) .playhead {
+    display: none;
+  }
+  .flag {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-bottom: 3px;
+    padding: 2px 6px;
+    background: #171003;
+    border: 1px solid #8a5d14;
+    border-radius: 2px;
+    font: 700 11px/1.3 var(--mono);
+    color: var(--amber);
+    white-space: nowrap;
+  }
+  .flag[data-edge="left"] {
+    transform: translateX(-12px);
+  }
+  .flag[data-edge="right"] {
+    transform: translateX(calc(-100% + 12px));
+  }
+
+  .ticks {
+    grid-column: 2;
+    position: relative;
+    height: 22px;
+  }
+  .ticks span {
+    position: absolute;
+    top: 0;
+    height: 5px;
+    border-left: 1px solid #4a525a;
+  }
+  .ticks i {
+    position: absolute;
+    top: 7px;
+    left: -1px;
+    font: normal 10px/1 var(--mono);
+    color: var(--muted);
+  }
+
+  .transport {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .transport[hidden] {
+    display: none;
+  }
+  .keys {
+    display: flex;
+    gap: 6px;
+    align-self: flex-start;
+  }
+  .tkey {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(180deg, #474e56, #30353b);
+    border: 1px solid #0a0c0e;
+    border-radius: 3px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .tkey:hover {
+    background: linear-gradient(180deg, #535b64, #383e45);
+  }
+  .tkey:active {
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+  }
+  .readout {
+    flex: 1 1 300px;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: center;
+    padding: 5px 14px;
+    background: #171003;
+    border: 3px solid #0a0b0c;
+    border-radius: 4px;
+    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.85);
+    font: 12px/1.5 var(--mono);
+    color: #e8b25c;
+  }
+  .readout :global(strong) {
+    grid-row: span 2;
+    font-size: 17px;
+    color: var(--amber);
+  }
+  .readout :global(div) {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 5ch minmax(0, 1fr);
+  }
+  .readout :global(span) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .readout :global(b) {
+    font-weight: 700;
+    color: #d9952a;
+  }
+  .readout :global(.silent) {
+    color: #a8782a;
+  }
+
+  /* ── the log ────────────────────────────────────────────────────────────────────────────── */
   .cols {
     display: flex;
     flex-wrap: wrap;
@@ -95,7 +621,7 @@ const certs = cv.flatMap((e) => (e.kind === "cert" ? [e] : []));
     flex: 999 1 460px;
     min-width: 0;
     margin: 0;
-    padding: 14px 16px;
+    padding: 8px 10px;
     list-style: none;
     background: #08090b;
     border: 3px solid #0d0f11;
@@ -104,12 +630,25 @@ const certs = cv.flatMap((e) => (e.kind === "cert" ? [e] : []));
     font: 13px/1.6 var(--mono);
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
   .log li {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 14px;
+    padding: 6px 6px 6px 10px;
+    border-left: 2px solid transparent;
+    border-radius: 0 2px 2px 0;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  :global(html.js) .log li {
+    cursor: pointer;
+  }
+  /* What the head is reading right now. */
+  .log li:global(.on) {
+    background: rgba(245, 166, 35, 0.07);
+    border-left-color: var(--amber);
   }
   .when {
     color: var(--muted);
@@ -180,5 +719,31 @@ const certs = cv.flatMap((e) => (e.kind === "cert" ? [e] : []));
   .year {
     font: 11px/1 var(--mono);
     color: var(--muted);
+  }
+
+  @media (max-width: 640px) {
+    .path {
+      padding: 30px 10px 6px 8px;
+      column-gap: 8px;
+    }
+    .ticks span:nth-child(even) i {
+      display: none;
+    }
+    .keys {
+      flex: 1 1 100%;
+    }
+    .tkey {
+      flex: 1 1 0;
+    }
+    .readout {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 8px 12px;
+    }
+    .readout :global(strong) {
+      grid-row: auto;
+    }
+    .readout :global(span) {
+      white-space: normal;
+    }
   }
 </style>
