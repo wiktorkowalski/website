@@ -1,4 +1,5 @@
-// How rack devices talk to each other in the browser: the KVM console sends, the devices listen.
+// How rack devices talk to each other in the browser: the KVM console and the switch send,
+// the servers and the tape listen.
 
 export interface ServerCmd {
   /** Project id (file name without .md), or "all". */

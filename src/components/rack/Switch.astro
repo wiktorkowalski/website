@@ -1,8 +1,25 @@
 ---
 import { getCollection } from "astro:content";
 import Device from "./Device.astro";
+import { getCv } from "../../lib/cv";
+import { getServers } from "../../lib/servers";
 
+// The stack as switch ports. A port that something in the rack actually uses can be pressed:
+// it lists the servers (projects) patched to it and the jobs on the tape that mention it.
 const ports = (await getCollection("stack")).flatMap((s) => s.data.items);
+const servers = await getServers();
+const { log } = await getCv();
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+// Whole-word match that copes with names like ".NET", "C#" and "Node.js".
+const mentions = (text: string, tech: string) =>
+  new RegExp(`(^|[^\\w.#+])${tech.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\w#+])`, "i").test(text);
+
+const traces = ports.map((name) => ({
+  name,
+  servers: servers.filter(({ p }) => p.data.stack.some((s) => same(s, name))),
+  jobs: log.filter((l) => l.kind === "job" && [l.what, ...l.notes].some((t) => mentions(t, name))),
+}));
 ---
 
 <Device id="stack" labelledby="stack-h" oneU dark class="sw">
@@ -12,22 +29,120 @@ const ports = (await getCollection("stack")).flatMap((s) => s.data.items);
     </h2>
     <span class="tag-dev">SW-01</span>
   </div>
-  <ul>
-    {ports.map((name, i) => (
-      <li>
+  <ul class="ports">
+    {traces.map((t, i) => {
+      const linked = t.servers.length + t.jobs.length > 0;
+      const jack = (
         <span class="rj" aria-hidden="true">
           <i class="a" />
           <i class:list={["b", { act: i % 3 === 1 }]} />
         </span>
-        <span class="n">{name}</span>
-      </li>
-    ))}
+      );
+      return (
+        <li>
+          {linked ? (
+            // Enabled by the script: without JavaScript the port is just a label.
+            <button
+              type="button"
+              class="port"
+              data-port={i}
+              aria-expanded="false"
+              aria-controls={`sw-trace-${i}`}
+              disabled
+            >
+              {jack}
+              <span class="n">{t.name}</span>
+            </button>
+          ) : (
+            <span class="port">
+              {jack}
+              <span class="n">{t.name}</span>
+            </span>
+          )}
+        </li>
+      );
+    })}
   </ul>
-  <div class="sfp full-only" aria-hidden="true">
-    <span></span>
-    <span></span>
-  </div>
+  <!-- Silkscreen next to the ports. Shown by the script, the only thing that makes it true. -->
+  <p class="how tag-dev" data-sw-how hidden>
+    Press a port to trace it
+  </p>
+  {traces.map((t, i) => (
+    <div class="trace" id={`sw-trace-${i}`} data-trace={i} hidden>
+      <span class="tag-dev">{t.name} is patched to</span>
+      <ul>
+        {t.servers.map(({ p, no }) => (
+          <li>
+            <a href={`#srv-${p.id}`} data-srv-link={p.id}>
+              <span class="plate">{no}</span>
+              {p.data.title}
+            </a>
+          </li>
+        ))}
+        {t.jobs.map((j) => (
+          <li class="job">
+            <button type="button" data-tape={j.start}>
+              <span class="plate tape">TAPE</span>
+              {j.what}
+              <span class="when">{j.when}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
 </Device>
+
+<script>
+  import { send } from "../../lib/rack-bus";
+
+  const sw = document.querySelector<HTMLElement>("#stack");
+  if (sw) {
+    const ports = [...sw.querySelectorAll<HTMLButtonElement>("[data-port]")];
+
+    /** One port at a time. The servers on the other end of the cable light up too. */
+    function select(port: HTMLButtonElement | null) {
+      const traced = new Set<string | undefined>();
+      for (const p of ports) {
+        const on = p === port;
+        const trace = document.getElementById(p.getAttribute("aria-controls")!)!;
+        p.setAttribute("aria-expanded", String(on));
+        trace.hidden = !on;
+        if (on)
+          for (const a of trace.querySelectorAll<HTMLElement>("[data-srv-link]"))
+            traced.add(a.dataset.srvLink);
+      }
+      for (const srv of document.querySelectorAll<HTMLElement>("[data-srv]")) {
+        srv.classList.toggle("traced", traced.has(srv.dataset.srv));
+      }
+    }
+
+    const how = sw.querySelector<HTMLElement>("[data-sw-how]");
+    if (how && ports.length) how.hidden = false;
+    for (const port of ports) {
+      port.disabled = false;
+      port.addEventListener("click", () =>
+        select(port.getAttribute("aria-expanded") === "true" ? null : port),
+      );
+    }
+    sw.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+      const tape = target.closest<HTMLElement>("[data-tape]");
+      if (tape) send("rack:seek", { to: Number(tape.dataset.tape), reveal: true });
+      // The link's own #srv-… jump does the scrolling. This slides the server out even when
+      // the address already points at it and no hashchange would fire.
+      const srv = target.closest<HTMLElement>("[data-srv-link]");
+      if (srv?.dataset.srvLink) send("rack:server", { id: srv.dataset.srvLink, open: true });
+    });
+    sw.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const open = ports.find((p) => p.getAttribute("aria-expanded") === "true");
+      if (!open) return;
+      select(null);
+      open.focus();
+    });
+  }
+</script>
 
 <style>
   :global(.body.sw) {
@@ -42,7 +157,7 @@ const ports = (await getCollection("stack")).flatMap((s) => s.data.items);
     flex-direction: column;
     gap: 2px;
   }
-  ul {
+  .ports {
     flex: 1 1 auto;
     min-width: 0;
     margin: 0;
@@ -52,12 +167,24 @@ const ports = (await getCollection("stack")).flatMap((s) => s.data.items);
     flex-wrap: wrap;
     gap: 8px 6px;
   }
-  li {
+  .port {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
     min-width: 64px;
+    padding: 4px 2px;
+    background: none;
+    border: 0;
+    border-radius: 3px;
+    font: inherit;
+    color: inherit;
+  }
+  button.port:enabled {
+    cursor: pointer;
+  }
+  button.port:enabled:not([aria-expanded="true"]):hover .rj {
+    border-color: var(--muted);
   }
   .rj {
     position: relative;
@@ -101,15 +228,137 @@ const ports = (await getCollection("stack")).flatMap((s) => s.data.items);
     font: 12px/1.3 var(--mono);
     color: var(--text);
   }
-  .sfp {
-    display: flex;
-    gap: 4px;
+  /* A pressed port: cable in, link LED on. */
+  .port[aria-expanded="true"] .rj {
+    border-color: var(--amber);
+    background: linear-gradient(180deg, #050607 45%, #8a5d14 45%);
   }
-  .sfp span {
-    width: 34px;
-    height: 16px;
-    background: #050607;
-    border: 2px solid #4a525a;
-    border-radius: 1px;
+  .port[aria-expanded="true"] .rj::after {
+    background: var(--amber);
+  }
+  .port[aria-expanded="true"] .b {
+    background: var(--amber);
+    box-shadow: 0 0 4px var(--amber);
+  }
+  .port[aria-expanded="true"] .n {
+    color: var(--amber);
+  }
+  .how {
+    flex: none;
+    max-width: 17ch;
+    margin: 0 0 0 auto;
+    padding-right: 6px;
+    text-align: right;
+    text-transform: uppercase;
+  }
+  .how[hidden] {
+    display: none;
+  }
+
+  .trace {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 16px;
+    padding: 10px 12px;
+    background: #08090b;
+    border: 1px solid #000;
+    border-radius: 3px;
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+  }
+  .trace[hidden] {
+    display: none;
+  }
+  .trace .tag-dev {
+    text-transform: uppercase;
+    color: var(--amber);
+  }
+  /* Servers in columns, then one line per job on the tape. */
+  .trace ul {
+    flex: 1 1 300px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+    gap: 2px 18px;
+  }
+  .trace .job {
+    grid-column: 1 / -1;
+  }
+  .trace a,
+  .trace button {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-height: 32px;
+    padding: 0;
+    background: none;
+    border: 0;
+    font: 13px/1.4 var(--mono);
+    text-align: left;
+    text-decoration: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .trace a:hover,
+  .trace button:hover {
+    color: var(--link);
+  }
+  .plate {
+    font: 700 11px/1.4 var(--mono);
+    letter-spacing: 0.08em;
+    color: #0c0e10;
+    background: #d5dade;
+    padding: 1px 6px;
+    border-radius: 2px;
+  }
+  .plate.tape {
+    background: var(--amber);
+  }
+  .when {
+    color: var(--muted);
+  }
+  /* Once the row gets tight, the silkscreen moves under the ports, on one line. */
+  @media (max-width: 1180px) {
+    .how {
+      order: 1;
+      flex: 1 1 100%;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      text-align: left;
+    }
+    .trace {
+      order: 2;
+    }
+  }
+  @media (max-width: 900px) {
+    /* Once the row no longer fits, the jacks line up in straight columns. */
+    .ports {
+      flex: 1 1 100%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px 4px;
+    }
+    .port {
+      width: 100%;
+      min-width: 0;
+      padding: 4px 0;
+    }
+  }
+  @media (max-width: 640px) {
+    .ports {
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    }
+  }
+  @media (pointer: coarse) {
+    .trace a,
+    .trace button {
+      min-height: 44px;
+    }
   }
 </style>

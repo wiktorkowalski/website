@@ -478,6 +478,13 @@ const breakable = (text: string) =>
     line-height: 1.5;
     color: var(--soft);
   }
+  /* Lit from the switch (SW-01): this server is on the other end of the pressed port. */
+  .srv:global(.traced) .plate {
+    background: var(--amber);
+  }
+  .srv:global(.traced) .ind span:nth-child(2) .dot {
+    --c: var(--amber);
+  }
   .chips {
     display: flex;
     gap: 6px;
